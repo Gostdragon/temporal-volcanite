@@ -1,0 +1,115 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_debug_printf : enable
+#extension GL_EXT_buffer_reference_uvec2 : require
+#extension GL_EXT_buffer_reference2 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+
+layout (local_size_x = 4, local_size_y = 4, local_size_z = 2) in;
+
+
+#include "volcanite/renderer/csgv_bindings.glsl"
+
+#include "util.glsl"
+#include "volcanite/compression/csgv_utils.glsl"
+#define CSGV_DECODING_ARRAY g_cache
+#define CSGV_OEPRATIONS_ARRAY g_operations_cache
+#include "volcanite/compression/compressed_segmentation_volume.glsl"
+
+// executed for each brick
+void main() {
+    uvec3 brick = gl_GlobalInvocationID.xyz;
+
+    if (isHelperLane(brick, g_brick_count))
+        return;
+
+    const uint brick_idx = brick_pos2idx(brick, g_brick_count);
+    const uint brick_info_pos = brick_idx * 4u;
+    // obtain requested inv_lod and reset it. the renderer will have to flag everything visible again
+    const uint inv_lod = g_brick_info[brick_info_pos + BRICK_INFO_REQ_INV_LOD];
+    // mark brick as either "potentially visible" (LOD_COUNT) or "guaranteed to be invisible" (> LOD_COUNT) from now on
+    g_brick_info[brick_info_pos + BRICK_INFO_REQ_INV_LOD] = max(LOD_COUNT, g_brick_info[brick_info_pos + BRICK_INFO_REQ_INV_LOD]);
+
+    /*
+    For bricks where resetCacheThisTimeStep() == false -> bricks from previous time step remain in the cache
+    BRICK_INFO_REQ_INV_LOD ->  = g_brick_info[brick_info_pos + BRICK_INFO_CUR_INV_LOD], because it is set in request shader
+    BRICK_INFO_CUR_INV_LOD -> inv_lod from previous time step
+    BRICK_INFO_CACHE_INDEX -> valid cache index, because it was in cache in the previous time step
+    BRICK_INFO_REQ_SLOT    -> INVALID, because it was not requestet in this time step
+*/
+
+    if (inv_lod >= LOD_COUNT || (g_time_step == g_previous_time_step && g_brick_info[brick_info_pos + BRICK_INFO_REQ_SLOT] == INVALID))
+        return;
+
+    // decompression requested for brick, but brick could not receive a free cache region
+    const uint cache_idx = g_brick_info[brick_info_pos + BRICK_INFO_CACHE_INDEX];
+    if (cache_idx == INVALID) {
+        g_brick_info[brick_info_pos + BRICK_INFO_CUR_INV_LOD] = INVALID;
+        g_brick_info[brick_info_pos + BRICK_INFO_REQ_INV_LOD] = INVALID;
+        g_brick_info[brick_info_pos + BRICK_INFO_REQ_SLOT] = INVALID;
+        return;
+    }
+
+    assertf(0 < inv_lod && inv_lod < LOD_COUNT, "brick has slot index but requests zero or invalid lod, slot index, inv_lod %v2u", uvec2(g_brick_info[brick_info_pos + BRICK_INFO_REQ_SLOT], inv_lod));
+
+#if ENCODING_MODE == SINGLE_TABLE_RANS_ENC || ENCODING_MODE == DOUBLE_TABLE_RANS_ENC || defined(TEMPORAL_COMPRESSION_NIBBLE) || defined(TEMPORAL_COMPRESSION_BYTE)
+    initRansStats();
+    barrier();
+#endif
+
+#ifdef VERIFY_BRICK_BEFORE_DECODING
+    #if defined(TEMPORAL_COMPRESSION_BYTE) || defined(TEMPORAL_COMPRESSION_NIBBLE)
+        if (!verifyBrickCompression(brick_idx, g_time_step, g_previous_time_step)) {
+    #else
+        if (!verifyBrickCompression(brick_idx)) {
+    #endif
+            // fill cache regions for bricks with broken encodings with INVALID
+            fillCSGVBrick(cache_idx * g_cache_base_element_uints, inv_lod, INVALID);
+            g_brick_info[brick_info_pos + BRICK_INFO_CUR_INV_LOD] = inv_lod;
+            g_brick_info[brick_info_pos + BRICK_INFO_REQ_SLOT] = INVALID;
+            return;
+        }
+#endif
+
+    // perform the decompression of the brick into the previously assigned cache region
+#if 1
+    uvec3 valid_brick_size = clamp(g_vol_dim.xyz - brick * BRICK_SIZE, uvec3(0u), uvec3(BRICK_SIZE));
+    #if defined(TEMPORAL_COMPRESSION_BYTE)
+        uint last_key_frame = getPreviousKeyFrame(g_time_step);
+        uint previous_time_step = isKeyFrame(g_time_step) ? g_time_step + 1u : g_previous_time_step;
+
+        if (last_key_frame < g_time_step) {
+            if (resetCacheThisTimeStep() || g_brick_info[brick_info_pos + BRICK_INFO_CUR_INV_LOD] == INVALID) {
+                resetCSGVBrick(cache_idx * g_cache_base_element_uints, inv_lod, last_key_frame + 1u);
+                if (g_time_step > 0) {
+                    decompressCSGVBrick(brick_idx, valid_brick_size, 0u, inv_lod, cache_idx * g_cache_base_element_uints, last_key_frame, last_key_frame + 1u);
+                    for (uint curr_time_step = last_key_frame + 1u; curr_time_step <= g_time_step; curr_time_step++) {
+                        decompressCSGVBrick(brick_idx, valid_brick_size, 0u, inv_lod, cache_idx * g_cache_base_element_uints, curr_time_step, curr_time_step - 1u);
+                    }
+                } else {
+                    decompressCSGVBrick(brick_idx, valid_brick_size, 0u, inv_lod, cache_idx * g_cache_base_element_uints, g_time_step, g_time_step + 1u);
+                }
+            } else {
+                decompressCSGVBrick(brick_idx, valid_brick_size, 0u, inv_lod, cache_idx * g_cache_base_element_uints, g_time_step, g_previous_time_step);
+            }
+        } else if (last_key_frame == g_time_step) {
+            resetCSGVBrick(cache_idx * g_cache_base_element_uints, inv_lod, g_time_step + 1u);
+            decompressCSGVBrick(brick_idx, valid_brick_size, 0u, inv_lod, cache_idx * g_cache_base_element_uints, g_time_step, g_time_step + 1u);
+        }
+    #elif defined(TEMPORAL_COMPRESSION_NIBBLE)
+        resetCSGVBrick(cache_idx * g_cache_base_element_uints, inv_lod);
+        decompressCSGVBrick(brick_idx, valid_brick_size, 0u, inv_lod, cache_idx * g_cache_base_element_uints, g_time_step, g_time_step + 1u);
+    #else
+        resetCSGVBrick(cache_idx * g_cache_base_element_uints, inv_lod);
+        decompressCSGVBrick(brick_idx, valid_brick_size, 0u, inv_lod, cache_idx * g_cache_base_element_uints);
+    #endif
+#else
+    // fill the cache with "random" indices into the brick's palette
+    fillCSGVBrick(cache_idx * g_cache_base_element_uints, inv_lod, brick_idx % getBrickPaletteSize(brick_idx));
+#endif
+
+    // the brick was successfuly decompressed into the cache into the requested inverse LOD, the request can be removed.
+    assertf(inv_lod < LOD_COUNT, "inv_lod, cur lod, cache, req %v4u", uvec4(inv_lod, g_brick_info[brick_info_pos + BRICK_INFO_CUR_INV_LOD], g_brick_info[brick_info_pos + BRICK_INFO_CACHE_INDEX], g_brick_info[brick_info_pos + BRICK_INFO_REQ_SLOT]));
+    g_brick_info[brick_info_pos + BRICK_INFO_CUR_INV_LOD] = inv_lod;
+    g_brick_info[brick_info_pos + BRICK_INFO_REQ_SLOT] = INVALID;
+}

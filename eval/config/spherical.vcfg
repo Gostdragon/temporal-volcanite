@@ -1,0 +1,77 @@
+Version 0.6.0
+
+[Camera]
+orbital: 1
+position: -0.860439 0.719138 -0.996235
+lookat: 0 0 0
+rotation: 0.5 4 1.5
+
+[Materials]
+Materials: 8 # 0 2.000000 5383.000000 0 0.000000 5383.000000 1.000000 0.000000 2 2 0.229800 0.298700 0.753700 0.705700 0.015560 0.150200 5 1 # -2 1.000000 340282346638528859811704183484516925440.000000 0 0.000000 5383.000000 1.000000 0.000000 2 2 0.229800 0.298700 0.753700 0.705700 0.015560 0.150200 5 1 # -2 1.000000 340282346638528859811704183484516925440.000000 0 0.000000 5383.000000 1.000000 0.000000 2 2 0.229800 0.298700 0.753700 0.705700 0.015560 0.150200 5 1 # -2 1.000000 340282346638528859811704183484516925440.000000 0 0.000000 5383.000000 1.000000 0.000000 2 2 0.229800 0.298700 0.753700 0.705700 0.015560 0.150200 5 1 # -2 1.000000 340282346638528859811704183484516925440.000000 0 0.000000 5383.000000 1.000000 0.000000 2 2 0.229800 0.298700 0.753700 0.705700 0.015560 0.150200 5 1 # -2 1.000000 340282346638528859811704183484516925440.000000 0 0.000000 5383.000000 1.000000 0.000000 2 2 0.229800 0.298700 0.753700 0.705700 0.015560 0.150200 5 1 # -2 1.000000 340282346638528859811704183484516925440.000000 0 0.000000 5383.000000 1.000000 0.000000 2 2 0.229800 0.298700 0.753700 0.705700 0.015560 0.150200 5 1 # -2 1.000000 340282346638528859811704183484516925440.000000 0 0.000000 5383.000000 1.000000 0.000000 2 2 0.229800 0.298700 0.753700 0.705700 0.015560 0.150200 5 1
+
+[Development]
+Enable_À-Trous_Post-Processing: 1
+Post-Process_Iterations: 4
+Post-Process_Kernel_Size: 2
+Denoise_Depth_Sigma: 1.000000
+Denoise_Fade_Out: 1
+Denoise_Fade_Sigma: 2.000000
+Time_Step: 0
+Play_animation: 0
+Time_per_frame: 0.200000
+Render_voxels_with_selected_operations: 537001903
+Temporal_Delta_Distance: 2
+Blue_Noise_Shift: 1
+Max._DDA_Steps: 16384
+Max._Decoding_LoD: 8
+Debug_View: 0
+Constant_Mouse_Pos: 0
+Mouse_XY: 0.500000 0.500000
+Auto_Cache_Request_Limitation: 1
+Allowed_SPP_Difference: 8
+Area_Min._Size: 8
+Area_Min._Duration: 8 64
+Auto_Cache_Defragmentation: 1
+Freeze_Cache: 0
+Every_Frame##cache: 0
+Every_Frame##framebuffer: 0
+Step_Accumulation: 0
+
+[Rendering]
+Constant_Color: 0.250000
+Light_Intensity: 1.000000
+Light_Direction: -0.309426 0.721995 -0.618853
+Global_Illumination: 1
+Environment_Map: 0
+Directional_<>_Ambient: 0.000000
+Path_Length: 32
+Denoising: 0
+Tone_Mapping: 0
+Exposure: 1.000000
+Brightness: 1.000000
+Contrast: 1.000000
+Gamma: 1.000000
+
+[Display]
+Background_Color_A: 1.000000 1.000000 1.000000 1.000000
+Background_Color_B: 1.000000 1.000000 1.000000 1.000000
+Resizable_Window: 1
+GUI_9: [1920~x~1080]
+Accumulation_Frames: 128
+Resolution_Subsampling: 0
+Decompression_Path_Length: 1
+Decompression_LOD_Bias: 0.000000
+
+[General]
+Rendering_Preset: Local~Shading
+Voxel_Size: 1.000000 1.000000 1.000000
+Splitting_Plane_X: 0 400
+Splitting_Plane_Y: 0 400
+Splitting_Plane_Z: 0 402
+X_Axis: 0
+Y_Axis: 0
+Z_Axis: 0
+Axis_Order: XYZ
+GUI_25: GPU~Memory:~0.999/11.18/11.94~GB~(used/avail/total)
+GUI_26: Cache~Usage:~70.8668~/~329.253~MB~(21.5235%)~21.5238~|~SPP~min/max:~113~/~127
+
